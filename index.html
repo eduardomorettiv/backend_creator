@@ -386,6 +386,14 @@ const db = new Pool({
   user: process.env.DB_USER || '${dbUser}',
   password: process.env.DB_PASS || '',
   database: process.env.DB_NAME || '${dbName}',
+  port: process.env.DB_PORT || 5432
+});
+
+console.log('[Database] Pool de conexões PostgreSQL configurado.');
+export default db;
+`;
+      }
+
       // 4. Controllers & Unified routes.js for each parsed table
       if (parsedTables.length === 0) {
         generatedFiles["controllers/exemploController.js"] = `// Nenhuma tabela detectada no SQL. Cole um CREATE TABLE para gerar controladores.`;
