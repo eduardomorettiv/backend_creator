@@ -386,19 +386,14 @@ const db = new Pool({
   user: process.env.DB_USER || '${dbUser}',
   password: process.env.DB_PASS || '',
   database: process.env.DB_NAME || '${dbName}',
-  port: process.env.DB_PORT || 5432,
-});
-
-console.log('[Database] Pool de conexões PostgreSQL configurado.');
-export default db;
-`;
-      }
-
-      // 4. Controllers & Routes for each parsed table
+      // 4. Controllers & Unified routes.js for each parsed table
       if (parsedTables.length === 0) {
         generatedFiles["controllers/exemploController.js"] = `// Nenhuma tabela detectada no SQL. Cole um CREATE TABLE para gerar controladores.`;
-        generatedFiles["routes/exemploRoutes.js"] = `// Nenhuma tabela detectada.`;
+        generatedFiles["routes.js"] = `import express from 'express';\n\nconst router = express.Router();\n\n// Nenhuma tabela detectada no SQL.\n\nexport default router;\n`;
       } else {
+        const routeImports = [];
+        const routeDefinitions = [];
+
         parsedTables.forEach(table => {
           const tName = table.name;
           const pk = table.primaryKey;
@@ -539,28 +534,33 @@ export const remove = async (req, res) => {
 `;
           }
 
-          // Routes
-          generatedFiles[`routes/${tName}Routes.js`] = `import express from 'express';
-import { getAll, getById, create, update, remove } from '../controllers/${tName}Controller.js';
+          // Acumula imports e definições para o routes.js único
+          routeImports.push(`import * as ${tName}Controller from './controllers/${tName}Controller.js';`);
+          routeDefinitions.push(`// Rotas para ${tName}
+router.get('/${tName}', ${tName}Controller.getAll);
+router.get('/${tName}/:id', ${tName}Controller.getById);
+router.post('/${tName}', ${tName}Controller.create);
+router.put('/${tName}/:id', ${tName}Controller.update);
+router.delete('/${tName}/:id', ${tName}Controller.remove);`);
+        });
+
+        // Arquivo único routes.js
+        generatedFiles["routes.js"] = `import express from 'express';
+${routeImports.join('\n')}
 
 const router = express.Router();
 
-router.get('/', getAll);
-router.get('/:id', getById);
-router.post('/', create);
-router.put('/:id', update);
-router.delete('/:id', remove);
+${routeDefinitions.join('\n\n')}
 
 export default router;
 `;
-        });
       }
 
       // 5. server.js
       generatedFiles["server.js"] = `import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
-${parsedTables.map(t => `import ${t.name}Routes from './routes/${t.name}Routes.js';`).join('\n')}
+import routes from './routes.js';
 
 dotenv.config();
 
@@ -575,11 +575,12 @@ app.get('/health', (req, res) => {
   res.json({ status: 'ok', project: '${projectName}', timestamp: new Date() });
 });
 
-// Rotas da API geradas a partir do SQL
-${parsedTables.map(t => `app.use('/api/${t.name}', ${t.name}Routes);`).join('\n')}
+// Rotas unificadas da API geradas a partir do SQL
+app.use('/api', routes);
 
 app.listen(PORT, () => {
-  console.log(\`Servidor Backend rodando em http://localhost:\${PORT}\`);
+  console.log(\`🚀 Servidor Backend rodando em http://localhost:\${PORT}\`);
+  console.log(\`📌 Endpoints disponíveis:\`);
 ${parsedTables.map(t => `  console.log(\`   - http://localhost:\${PORT}/api/${t.name}\`);`).join('\n')}
 });
 `;
